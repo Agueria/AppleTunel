@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Cloudflare",
+    "ip": "1.1.1.1",
+    "tlsName": "cloudflare-dns.com",
+    "path": "/dns-query"
+  },
+  {
+    "name": "Quad9",
+    "ip": "9.9.9.9",
+    "tlsName": "dns.quad9.net",
+    "path": "/dns-query"
+  }
+]

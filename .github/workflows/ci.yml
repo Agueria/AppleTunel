@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+          swift --version
+
+      - name: Test
+        run: swift test
+
+      - name: Universal build
+        run: ./scripts/build.sh
+
+      - name: Verify app
+        run: ./scripts/verify-app.sh
+
+      - name: Upload release zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppleTunel
+          path: |
+            dist/AppleTunel.zip
+            dist/AppleTunel.zip.sha256

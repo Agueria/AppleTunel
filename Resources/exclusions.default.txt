@@ -1,0 +1,3 @@
+# Default exclusions: sites that GoodbyeDPI-Turkey macOS notes as breaking under blanket splitting.
+sahibinden.com
+vercel.com

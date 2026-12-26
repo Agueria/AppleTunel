@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+DerivedData/
+dist/
+*.app
+*.zip
+*.sha256
+.DS_Store
+xcuserdata/
+*.xcuserstate
+AppleTunel.xcodeproj/project.xcworkspace/xcuserdata/

@@ -1,0 +1,9 @@
+AppleTunel is original Swift code. It does not vendor GoodbyeDPI, byedpi, zapret, or SplitWire.
+
+Techniques and product constraints were learned from:
+- GoodbyeDPI / GoodbyeDPI-Turkey
+- byedpi (hufrea/byedpi), including documented userspace split/disorder/OOB/tlsrec behavior
+- SplitWire-Turkey
+- SplitWire-Turkey-macOS
+
+Windows GoodbyeDPI depends on WinDivert. byedpi FAKE_SUPPORT is compiled only on Linux and Windows. Those packet-injection paths are not present in this Mac app.
