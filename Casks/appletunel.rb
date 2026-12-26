@@ -1,6 +1,6 @@
 cask "appletunel" do
   version "0.2.0"
-  sha256 "REPLACE_AFTER_RELEASE"
+  sha256 "d39adaa1d8fa19f7a4478cb7d4eaddeb0a0492fd6127eb11936ab239eb35014d"
 
   url "https://github.com/Agueria/AppleTunel/releases/download/v#{version}/AppleTunel.zip"
   name "AppleTunel"
