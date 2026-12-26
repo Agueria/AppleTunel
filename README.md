@@ -26,6 +26,7 @@ Homebrew tap:
 
 ```bash
 brew tap Agueria/appletunel https://github.com/Agueria/homebrew-appletunel
+brew trust agueria/appletunel
 brew install --cask appletunel
 ```
 
