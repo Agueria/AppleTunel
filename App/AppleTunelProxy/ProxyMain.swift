@@ -3,11 +3,11 @@ import Foundation
 @main
 enum AppleTunelProxyMain {
     static func main() {
-        #if APPLETUNEL_ENABLE_NE
-        TransparentProxyRuntime.start()
-        #else
-        fputs("AppleTunel Network Extension is disabled until Developer ID and the Network Extension entitlement are available. Phase 1 PAC mode remains the active path.\n", stderr)
-        exit(0)
-        #endif
+        if Bundle.main.bundleURL.pathExtension == "systemextension" {
+            TransparentProxyRuntime.start()
+        } else {
+            fputs("AppleTunel Network Extension is packaged, but this CLI stub stays idle until the system extension is activated with Developer ID and the Network Extension entitlement.\n", stderr)
+            exit(0)
+        }
     }
 }

@@ -25,7 +25,9 @@ let package = Package(
             exclude: ["Info.plist", "AppleTunel.entitlements"],
             linkerSettings: [
                 .linkedFramework("SwiftUI"),
-                .linkedFramework("AppKit")
+                .linkedFramework("AppKit"),
+                .linkedFramework("NetworkExtension"),
+                .linkedFramework("SystemExtensions")
             ]
         ),
         .executableTarget(
@@ -40,7 +42,8 @@ let package = Package(
             path: "App/AppleTunelProxy",
             exclude: ["Info.plist", "AppleTunelProxy.entitlements"],
             linkerSettings: [
-                .linkedFramework("NetworkExtension")
+                .linkedFramework("NetworkExtension"),
+                .linkedFramework("Network")
             ]
         ),
         .testTarget(

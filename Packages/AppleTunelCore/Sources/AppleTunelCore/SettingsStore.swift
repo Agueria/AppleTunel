@@ -5,17 +5,29 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var method: DesyncMethod
     public var exclusions: [String]
     public var proxyPort: UInt16
+    public var launchAtLogin: Bool
 
     public init(
         automaticMethod: Bool = true,
         method: DesyncMethod = .split2,
         exclusions: [String] = DefaultExclusions.domains,
-        proxyPort: UInt16 = 19_473
+        proxyPort: UInt16 = 19_473,
+        launchAtLogin: Bool = false
     ) {
         self.automaticMethod = automaticMethod
         self.method = method
         self.exclusions = exclusions
         self.proxyPort = proxyPort
+        self.launchAtLogin = launchAtLogin
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        automaticMethod = try container.decodeIfPresent(Bool.self, forKey: .automaticMethod) ?? true
+        method = try container.decodeIfPresent(DesyncMethod.self, forKey: .method) ?? .split2
+        exclusions = try container.decodeIfPresent([String].self, forKey: .exclusions) ?? DefaultExclusions.domains
+        proxyPort = try container.decodeIfPresent(UInt16.self, forKey: .proxyPort) ?? 19_473
+        launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
     }
 }
 

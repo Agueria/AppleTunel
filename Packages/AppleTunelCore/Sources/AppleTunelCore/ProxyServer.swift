@@ -7,17 +7,26 @@ public final class ProxyServer: @unchecked Sendable {
         public var port: UInt16
         public var method: DesyncMethod
         public var exclusions: DomainList
+        public var automaticMethod: Bool
+        public var hostMethods: [String: DesyncMethod]
+        public var onHostMethod: (@Sendable (String, DesyncMethod) -> Void)?
 
         public init(
             host: String = "127.0.0.1",
             port: UInt16 = 19_473,
             method: DesyncMethod = .split2,
-            exclusions: DomainList = DomainList(DefaultExclusions.domains)
+            exclusions: DomainList = DomainList(DefaultExclusions.domains),
+            automaticMethod: Bool = true,
+            hostMethods: [String: DesyncMethod] = [:],
+            onHostMethod: (@Sendable (String, DesyncMethod) -> Void)? = nil
         ) {
             self.host = host
             self.port = port
             self.method = method
             self.exclusions = exclusions
+            self.automaticMethod = automaticMethod
+            self.hostMethods = hostMethods
+            self.onHostMethod = onHostMethod
         }
     }
 
@@ -31,11 +40,13 @@ public final class ProxyServer: @unchecked Sendable {
     private var listenFD: Int32 = -1
     private var running = false
     private var actualPort: UInt16
+    private var hostMethods: [String: DesyncMethod]
     private let lock = NSLock()
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
         self.actualPort = configuration.port
+        self.hostMethods = configuration.hostMethods
     }
 
     public var isRunning: Bool {
@@ -209,23 +220,64 @@ public final class ProxyServer: @unchecked Sendable {
 
     private func relay(client: Int32, target: ProxyTarget, leftover: Data) throws {
         let destinations = try resolveDestinations(target)
-        let remote = try connectFirst(destinations, port: target.port)
-        defer { close(remote) }
-        SocketIO.setTimeout(remote, seconds: 15)
-        SocketIO.prepare(remote)
-
         var first = leftover
         if first.isEmpty {
             first = try SocketIO.readSome(client)
         }
 
-        if (target.port == 443 || first.first == 0x16),
-           RelayPolicy.shouldDesync(host: target.host, exclusions: configuration.exclusions) {
-            try sendDesynced(first, to: remote, hostHint: target.host)
-        } else {
-            try SocketIO.writeAll(remote, first)
-        }
+        let shouldDesync = (target.port == 443 || first.first == 0x16)
+            && RelayPolicy.shouldDesync(host: target.host, exclusions: configuration.exclusions)
+        let methods = shouldDesync
+            ? HostMethodPolicy.order(
+                rememberedHost: rememberedMethod(for: target.host, hello: first),
+                networkMethod: configuration.method,
+                automatic: configuration.automaticMethod
+            )
+            : [configuration.method]
 
+        var lastError: Error = SocketIO.IOError.system(ECONNREFUSED)
+        for (index, method) in methods.enumerated() {
+            do {
+                let remote = try connectFirst(destinations, port: target.port)
+                SocketIO.setTimeout(remote, seconds: 15)
+                SocketIO.prepare(remote)
+                if shouldDesync {
+                    try sendDesynced(first, to: remote, hostHint: target.host, method: method)
+                    switch SocketIO.probeRead(remote, timeoutSeconds: 2) {
+                    case .data(let probe):
+                        if HandshakeProbe.looksSuccessful(probe) {
+                            rememberSuccess(host: target.host, hello: first, method: method)
+                            try SocketIO.writeAll(client, probe)
+                            try pipeBoth(client: client, remote: remote)
+                            return
+                        }
+                        if index < methods.count - 1 {
+                            close(remote)
+                            continue
+                        }
+                        try SocketIO.writeAll(client, probe)
+                    case .closed:
+                        if index < methods.count - 1 {
+                            close(remote)
+                            continue
+                        }
+                    case .timeout:
+                        break
+                    }
+                } else {
+                    try SocketIO.writeAll(remote, first)
+                }
+                try pipeBoth(client: client, remote: remote)
+                return
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private func pipeBoth(client: Int32, remote: Int32) throws {
+        defer { close(remote) }
         let group = DispatchGroup()
         group.enter()
         queue.async {
@@ -238,6 +290,27 @@ public final class ProxyServer: @unchecked Sendable {
             group.leave()
         }
         group.wait()
+    }
+
+    private func rememberedMethod(for host: String, hello: Data) -> DesyncMethod? {
+        lock.lock()
+        let snapshot = hostMethods
+        lock.unlock()
+        if let method = snapshot[host.lowercased()] {
+            return method
+        }
+        if let name = (try? TLSClientHello.parse(hello))?.serverName.lowercased() {
+            return snapshot[name] ?? snapshot.first { name.hasSuffix("." + $0.key) }?.value
+        }
+        return snapshot.first { host.lowercased().hasSuffix("." + $0.key) }?.value
+    }
+
+    private func rememberSuccess(host: String, hello: Data, method: DesyncMethod) {
+        let name = ((try? TLSClientHello.parse(hello))?.serverName ?? host).lowercased()
+        lock.lock()
+        hostMethods[name] = method
+        lock.unlock()
+        configuration.onHostMethod?(name, method)
     }
 
     private func resolveDestinations(_ target: ProxyTarget) throws -> [String] {
@@ -271,7 +344,7 @@ public final class ProxyServer: @unchecked Sendable {
         throw lastError
     }
 
-    private func sendDesynced(_ first: Data, to remote: Int32, hostHint: String) throws {
+    private func sendDesynced(_ first: Data, to remote: Int32, hostHint: String, method: DesyncMethod) throws {
         guard first.first == 0x16, (try? TLSClientHello.parse(first)) != nil else {
             if isIPAddress(hostHint), let parsed = try? TLSClientHello.parse(first) {
                 let addresses = try runBlocking { try await DoHClient.resolve(parsed.serverName) }
@@ -284,7 +357,7 @@ public final class ProxyServer: @unchecked Sendable {
             return
         }
 
-        let output = try DesyncEngine.apply(first, method: configuration.method)
+        let output = try DesyncEngine.apply(first, method: method)
         if output.disorder, output.tcpFragments.count == 2 {
             SocketIO.setTTL(remote, 1)
             try SocketIO.writeAll(remote, output.tcpFragments[1])

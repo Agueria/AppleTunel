@@ -30,11 +30,15 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Library/LaunchServices" "$APP/Contents/Library/LaunchDaemons"
+SYSEXT="$APP/Contents/Library/SystemExtensions/app.appletunel.AppleTunelProxy.systemextension"
+mkdir -p "$SYSEXT/Contents/MacOS"
 
 cp "$BIN_DIR/AppleTunel" "$APP/Contents/MacOS/AppleTunel"
 cp "$BIN_DIR/AppleTunelHelper" "$APP/Contents/Library/LaunchServices/AppleTunelHelper"
 cp "$BIN_DIR/AppleTunelProxy" "$APP/Contents/MacOS/AppleTunelProxy"
+cp "$BIN_DIR/AppleTunelProxy" "$SYSEXT/Contents/MacOS/AppleTunelProxy"
 cp "$ROOT/App/AppleTunel/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/App/AppleTunelProxy/Info.plist" "$SYSEXT/Contents/Info.plist"
 cp "$ROOT/Resources/exclusions.default.txt" "$APP/Contents/Resources/exclusions.default.txt"
 cp "$ROOT/Resources/doh-servers.json" "$APP/Contents/Resources/doh-servers.json"
 cp "$ROOT/App/AppleTunelHelper/app.appletunel.helper.plist" "$APP/Contents/Library/LaunchDaemons/app.appletunel.helper.plist"
@@ -43,6 +47,7 @@ if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
 fi
 
 codesign --force --sign - "$APP/Contents/MacOS/AppleTunelProxy"
+codesign --force --sign - --entitlements "$ROOT/App/AppleTunelProxy/AppleTunelProxy.entitlements" "$SYSEXT" || codesign --force --sign - "$SYSEXT"
 codesign --force --sign - "$APP/Contents/Library/LaunchServices/AppleTunelHelper"
 codesign --force --sign - "$APP/Contents/MacOS/AppleTunel"
 codesign --force --sign - --entitlements "$ROOT/App/AppleTunel/AppleTunel.entitlements" "$APP"

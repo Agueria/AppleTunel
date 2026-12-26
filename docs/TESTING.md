@@ -7,7 +7,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 swift test
 ```
 
-Covers CONNECT/SOCKS parsing, DoH JSON including AAAA, poison IP `195.175.254.2`, ClientHello/SNI, Split 2 record lengths, PAC generation, snapshot encode/decode, PAC safety, method selection, enabled network services, per-network method memory, helper routing, uninstall planning, network-change planning, leftover PAC recovery, curl HTTP/3 feature detection, QUIC classification, combined PAC/HTTP/HTTPS/SOCKS enable, Dock launch environment restore, and excluded-host relay policy.
+Covers CONNECT/SOCKS parsing, DoH JSON including AAAA, poison IP `195.175.254.2`, separate IPv4/IPv6 poison reports, ClientHello/SNI, Split 2 record lengths, PAC generation, snapshot encode/decode, PAC safety, method selection, enabled network services, per-network and per-host method memory, helper routing, uninstall planning, network-change planning, leftover PAC recovery, curl HTTP/3 feature detection, QUIC classification, combined PAC/HTTP/HTTPS/SOCKS enable, Dock launch environment restore, proxied app launch environment, diagnostic exclusion suggestions, transparent-proxy flow policy, login-item settings decode, and excluded-host relay policy.
 
 ## Local integration
 

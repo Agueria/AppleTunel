@@ -3,6 +3,7 @@ import AppleTunelCore
 import Foundation
 import Observation
 import ServiceManagement
+import UniformTypeIdentifiers
 
 @MainActor
 @Observable
@@ -14,13 +15,18 @@ final class AppModel {
     var lastReport = ""
     var lastError: String?
     var pendingEnable = false
+    var suggestedExclusions: [String] = []
+    var phase2Available = false
+    var installedProxiedApps: [ProxiedAppCandidate] = ProxiedAppLaunch.installedCandidates()
 
     static let shared = AppModel()
     let session = TunnelSession()
 
     init() {
         session.recoverIfNeeded()
+        applyLoginItem()
         refreshStatus()
+        refreshPhase2()
     }
 
     func toggle() {
@@ -52,6 +58,7 @@ final class AppModel {
                 }
                 try session.enableSystemPAC()
                 isOn = true
+                refreshPhase2()
             } catch {
                 lastError = String(describing: error)
                 session.stop()
@@ -78,6 +85,8 @@ final class AppModel {
             }
             let report = await Diagnostics.run(proxyPort: session.boundPort, method: settings.method)
             lastReport = report.text
+            suggestedExclusions = Diagnostics.exclusionSuggestions(from: Diagnostics.findings(from: report))
+                .filter { !settings.exclusions.contains($0) }
             isBusy = false
         }
     }
@@ -101,7 +110,71 @@ final class AppModel {
 
     func persistSettings() {
         try? session.updateSettings(settings)
+        applyLoginItem()
         refreshStatus()
+    }
+
+    func excludeSuggested(_ host: String) {
+        addExclusion(host)
+        suggestedExclusions.removeAll { $0 == host }
+    }
+
+    func launchProxiedApp(at path: String) {
+        lastError = nil
+        do {
+            if !session.isRunning {
+                try session.startProxy()
+            }
+            let url = URL(fileURLWithPath: path)
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.environment = ProxiedAppLaunch.environment(host: "127.0.0.1", port: session.boundPort)
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
+                Task { @MainActor in
+                    if let error {
+                        self?.lastError = String(describing: error)
+                    }
+                }
+            }
+        } catch {
+            lastError = String(describing: error)
+        }
+    }
+
+    func chooseAndLaunchApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        launchProxiedApp(at: url.path)
+    }
+
+    func refreshPhase2() {
+        phase2Available = TransparentProxyController.isSupported
+        if phase2Available, isOn {
+            TransparentProxyController.activate { [weak self] error in
+                Task { @MainActor in
+                    if let error, error != "unavailable" {
+                        self?.lastError = error
+                    }
+                }
+            }
+        }
+    }
+
+    private func applyLoginItem() {
+        do {
+            if settings.launchAtLogin {
+                if SMAppService.mainApp.status != .enabled {
+                    try SMAppService.mainApp.register()
+                }
+            } else if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            lastError = String(describing: error)
+        }
     }
 
     func handleNetworkChange() {
@@ -128,6 +201,8 @@ final class AppModel {
     func uninstall() {
         do {
             try session.uninstall(removeSupportFiles: true)
+            settings.launchAtLogin = false
+            applyLoginItem()
             isOn = false
             refreshStatus()
         } catch {

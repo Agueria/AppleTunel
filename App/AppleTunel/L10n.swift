@@ -54,10 +54,30 @@ enum L10n {
     static var cancel: String { t("Vazgeç", "Cancel") }
     static var phase2Note: String {
         t(
-            "Şeffaf Network Extension bu sürümde kapalı. Faz 1 yerel proxy, PAC, HTTP/HTTPS/SOCKS ve Dock ortam değişkenlerini kullanır.",
-            "Transparent Network Extension is off in this build. Phase 1 uses a local proxy, PAC, HTTP/HTTPS/SOCKS, and Dock environment variables."
+            "Şeffaf Network Extension, sistem proxy okumayan uygulamaları yakalar. Developer ID ve Network Extension entitlement yoksa Faz 1 devam eder.",
+            "Transparent Network Extension captures apps that ignore the system proxy. Without a Developer ID and Network Extension entitlement, Phase 1 stays active."
         )
     }
+    static var launchAtLogin: String { t("Oturum açılışında başlat", "Launch at login") }
+    static var launchAtLoginHint: String {
+        t(
+            "Mac açılınca AppleTunel menü çubuğunda durur ve leftover PAC kontrolü çalışır.",
+            "After login, AppleTunel stays in the menu bar and checks for leftover PAC."
+        )
+    }
+    static var proxiedApps: String { t("Proxy ile uygulama aç", "Open app with proxy") }
+    static var proxiedAppsHint: String {
+        t(
+            "Sistem proxy okumayan masaüstü uygulamalarını HTTP_PROXY / HTTPS_PROXY ile başlatır. Önce yerel proxy çalışır.",
+            "Starts desktop apps that ignore the system proxy with HTTP_PROXY / HTTPS_PROXY. The local proxy is started first."
+        )
+    }
+    static var chooseApp: String { t("Uygulama seç", "Choose app") }
+    static var suggestedExclusions: String { t("Önerilen dışlamalar", "Suggested exclusions") }
+    static var addSuggestedExclusion: String { t("Dışla", "Exclude") }
+    static var phase2Status: String { t("Network Extension", "Network Extension") }
+    static var phase2Unavailable: String { t("Kullanılamıyor", "Unavailable") }
+    static var phase2Ready: String { t("Hazır", "Ready") }
     static var exclusionHint: String {
         t("Bu site açılmıyorsa dışlama listesine ekleyin.", "If a site fails to load, add it to the exclusion list.")
     }

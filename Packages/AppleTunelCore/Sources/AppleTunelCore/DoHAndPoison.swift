@@ -59,6 +59,20 @@ public enum DoHClient {
         throw lastError
     }
 
+    public static func resolveAAAA(_ host: String, servers: [Server] = preferredServers()) async throws -> [String] {
+        var lastError: Error = ClientError.noAddresses
+        for server in servers {
+            do {
+                let addresses = try await resolve(host, server: server, type: "AAAA")
+                remember(server)
+                return addresses
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
     public static func resolveAll(_ host: String, servers: [Server] = preferredServers()) async throws -> [String] {
         let ipv4 = (try? await resolve(host, servers: servers)) ?? []
         var ipv6: [String] = []
@@ -137,5 +151,33 @@ public enum DNSPoison {
             return .poisoned
         }
         return .ok
+    }
+
+    public struct FamilyReport: Equatable, Sendable {
+        public var ipv4: Comparison
+        public var ipv6: Comparison
+
+        public init(ipv4: Comparison, ipv6: Comparison) {
+            self.ipv4 = ipv4
+            self.ipv6 = ipv6
+        }
+
+        public var combined: Comparison {
+            if ipv4 == .poisoned || ipv6 == .poisoned { return .poisoned }
+            if ipv4 == .ok || ipv6 == .ok { return .ok }
+            return .unresolved
+        }
+    }
+
+    public static func familyReport(
+        systemIPv4: [String],
+        dohIPv4: [String],
+        systemIPv6: [String],
+        dohIPv6: [String]
+    ) -> FamilyReport {
+        FamilyReport(
+            ipv4: compare(systemAddresses: systemIPv4, dohAddresses: dohIPv4),
+            ipv6: compare(systemAddresses: systemIPv6, dohAddresses: dohIPv6)
+        )
     }
 }

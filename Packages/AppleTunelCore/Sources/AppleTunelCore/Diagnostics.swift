@@ -11,8 +11,21 @@ public struct DiagnosticReport: Equatable, Sendable {
     public var text: String { lines.joined(separator: "\n") }
 }
 
+public struct DiagnosticFinding: Equatable, Sendable {
+    public var host: String
+    public var verdict: String
+
+    public init(host: String, verdict: String) {
+        self.host = host
+        self.verdict = verdict
+    }
+}
+
 public enum Diagnostics {
     public static func classifyTLSFailure(directOK: Bool, proxiedOK: Bool, dns: DNSPoison.Comparison) -> String {
+        if directOK && !proxiedOK {
+            return "proxy"
+        }
         if dns == .poisoned && !directOK && proxiedOK {
             return "dns"
         }
@@ -32,6 +45,33 @@ public enum Diagnostics {
         return "blocked"
     }
 
+    public static func findings(from report: DiagnosticReport) -> [DiagnosticFinding] {
+        report.lines.compactMap { line in
+            let parts = line.split(separator: " ")
+            guard parts.count >= 3, let verdictPart = parts.first(where: { $0.hasPrefix("verdict=") }) else {
+                return nil
+            }
+            let host = String(parts[0]).lowercased()
+            let verdict = String(verdictPart.dropFirst("verdict=".count))
+            guard !host.isEmpty, host.contains(".") else { return nil }
+            return DiagnosticFinding(host: host, verdict: verdict)
+        }
+    }
+
+    public static func exclusionSuggestions(from findings: [DiagnosticFinding]) -> [String] {
+        var seen = Set<String>()
+        var hosts: [String] = []
+        for finding in findings {
+            let host = finding.host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard ["proxy", "method", "dns"].contains(finding.verdict), !host.isEmpty, !seen.contains(host) else {
+                continue
+            }
+            seen.insert(host)
+            hosts.append(host)
+        }
+        return hosts
+    }
+
     public static func run(
         proxyPort: UInt16,
         method: DesyncMethod
@@ -45,14 +85,23 @@ public enum Diagnostics {
         ]
 
         for (host, tls12) in hosts {
-            let system = SystemDNS.addresses(for: host)
-            let doh = (try? await DoHClient.resolve(host)) ?? []
-            let poison = DNSPoison.compare(systemAddresses: system, dohAddresses: doh)
+            let system4 = SystemDNS.addresses(for: host, family: AF_INET)
+            let system6 = SystemDNS.addresses(for: host, family: AF_INET6)
+            let doh4 = (try? await DoHClient.resolve(host)) ?? []
+            let doh6 = (try? await DoHClient.resolveAAAA(host)) ?? []
+            let families = DNSPoison.familyReport(
+                systemIPv4: system4,
+                dohIPv4: doh4,
+                systemIPv6: system6,
+                dohIPv6: doh6
+            )
             let direct = await HTTPSProbe.check(host: host, tls12: tls12, proxyPort: nil)
             let proxied = await HTTPSProbe.check(host: host, tls12: tls12, proxyPort: proxyPort)
-            let verdict = classifyTLSFailure(directOK: direct, proxiedOK: proxied, dns: poison)
+            let verdict = classifyTLSFailure(directOK: direct, proxiedOK: proxied, dns: families.combined)
             let tlsLabel = tls12 ? "TLS1.2" : "TLS"
-            lines.append("\(host) \(tlsLabel) dns=\(poison) direct=\(direct) proxy=\(proxied) verdict=\(verdict) method=\(method.rawValue)")
+            lines.append(
+                "\(host) \(tlsLabel) dns4=\(families.ipv4) dns6=\(families.ipv6) dns=\(families.combined) direct=\(direct) proxy=\(proxied) verdict=\(verdict) method=\(method.rawValue)"
+            )
         }
 
         let listening = ProxyServer.isListening(port: proxyPort)
@@ -95,9 +144,13 @@ enum QUICProbe {
 
 enum SystemDNS {
     static func addresses(for host: String) -> [String] {
+        addresses(for: host, family: AF_INET)
+    }
+
+    static func addresses(for host: String, family: Int32) -> [String] {
         var hints = addrinfo(
             ai_flags: 0,
-            ai_family: AF_INET,
+            ai_family: family,
             ai_socktype: SOCK_STREAM,
             ai_protocol: 0,
             ai_addrlen: 0,
@@ -117,6 +170,12 @@ enum SystemDNS {
                 var addr = info.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
                 var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
                 inet_ntop(AF_INET, &addr.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN))
+                let utf8 = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+                addresses.append(String(decoding: utf8, as: UTF8.self))
+            } else if info.pointee.ai_family == AF_INET6 {
+                var addr = info.pointee.ai_addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee }
+                var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+                inet_ntop(AF_INET6, &addr.sin6_addr, &buffer, socklen_t(INET6_ADDRSTRLEN))
                 let utf8 = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
                 addresses.append(String(decoding: utf8, as: UTF8.self))
             }

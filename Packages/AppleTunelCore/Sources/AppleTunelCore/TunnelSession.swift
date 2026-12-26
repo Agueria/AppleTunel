@@ -64,7 +64,12 @@ public final class TunnelSession: @unchecked Sendable {
                 host: "127.0.0.1",
                 port: settings.proxyPort,
                 method: method,
-                exclusions: DomainList(settings.exclusions)
+                exclusions: DomainList(settings.exclusions),
+                automaticMethod: settings.automaticMethod,
+                hostMethods: memory.hosts,
+                onHostMethod: { [weak self] host, chosen in
+                    self?.rememberHostMethod(host, chosen)
+                }
             )
         )
         try server.start()
@@ -201,6 +206,11 @@ public final class TunnelSession: @unchecked Sendable {
         settings.method = method
         memory.save(method, for: currentFingerprint)
         try memory.persist()
+    }
+
+    private func rememberHostMethod(_ host: String, _ method: DesyncMethod) {
+        memory.save(method, forHost: host)
+        try? memory.persist()
     }
 
     public func uninstall(removeSupportFiles: Bool) throws {

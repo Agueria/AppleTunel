@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         StatusItemController.shared.install()
         AppModel.shared.session.recoverIfNeeded()
+        AppModel.shared.refreshPhase2()
         observeNetworkChanges()
     }
 

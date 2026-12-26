@@ -25,6 +25,31 @@ public enum SocketIO {
         }
     }
 
+    public enum ProbeRead: Equatable {
+        case data(Data)
+        case closed
+        case timeout
+    }
+
+    public static func probeRead(_ fd: Int32, timeoutSeconds: Int, max: Int = 16_384) -> ProbeRead {
+        setTimeout(fd, seconds: timeoutSeconds)
+        var buffer = [UInt8](repeating: 0, count: max)
+        let n = buffer.withUnsafeMutableBytes { raw in
+            Darwin.read(fd, raw.baseAddress, max)
+        }
+        setTimeout(fd, seconds: 15)
+        if n > 0 {
+            return .data(Data(buffer.prefix(n)))
+        }
+        if n == 0 {
+            return .closed
+        }
+        if errno == EAGAIN || errno == EWOULDBLOCK {
+            return .timeout
+        }
+        return .closed
+    }
+
     public static func readSome(_ fd: Int32, max: Int = 16_384) throws -> Data {
         var buffer = [UInt8](repeating: 0, count: max)
         let n = buffer.withUnsafeMutableBytes { raw in
@@ -53,19 +78,19 @@ public enum SocketIO {
         }
     }
 
-    static func prepare(_ fd: Int32) {
+    public static func prepare(_ fd: Int32) {
         var yes: Int32 = 1
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, socklen_t(MemoryLayout<Int32>.size))
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
     }
 
-    static func setTimeout(_ fd: Int32, seconds: Int) {
+    public static func setTimeout(_ fd: Int32, seconds: Int) {
         var tv = timeval(tv_sec: seconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    static func connect(host: String, port: UInt16, timeoutSeconds: Int = 8) throws -> Int32 {
+    public static func connect(host: String, port: UInt16, timeoutSeconds: Int = 8) throws -> Int32 {
         var hints = addrinfo(
             ai_flags: AI_ADDRCONFIG,
             ai_family: AF_UNSPEC,
